@@ -1,62 +1,65 @@
-from models.movimiento import MovimientoModel
-from models.cuenta import CuentaModel
-from models.categoria import CategoriaModel
+from database.conexion import Conexion
 
-class MovimientoController:
-    def __init__(self):
-        self.modelo = MovimientoModel()
-        self.modelo_cuentas = CuentaModel()
-        self.modelo_cats = CategoriaModel()
-
+class MovimientoModel:
     def listar_filtrado(self, id_cuenta=None, id_categoria=None, tipo=None, busqueda=""):
-        return self.modelo.listar_filtrado(id_cuenta, id_categoria, tipo, busqueda.strip())
+        conn = Conexion().conexion
+        cursor = conn.cursor()
+        sql = """
+            SELECT m.id_movimiento, m.fecha_movimiento, m.tipo, m.descripcion,
+                m.monto, c.nombre, cat.nombre
+            FROM movimientos m
+            INNER JOIN cuentas c ON m.id_cuenta = c.id_cuenta
+            INNER JOIN categorias cat ON m.id_categoria = cat.id_categoria
+            WHERE 1=1
+        """
+        params = []
 
-    def listar_cuentas(self):
-        return self.modelo_cuentas.listar()
+        #agregar filtros solo si el usuario eligio alguno
+        if id_cuenta:
+            sql += " AND m.id_cuenta = %s"
+            params.append(id_cuenta)
+        if id_categoria:
+            sql += " AND m.id_categoria = %s"
+            params.append(id_categoria)
+        if tipo and tipo != "Todos":
+            sql += " AND m.tipo = %s"
+            params.append(tipo)
+        if busqueda:
+            sql += " AND m.descripcion LIKE %s"
+            params.append(f"%{busqueda}%")
 
-    def listar_categorias(self):
-        return self.modelo_cats.listar()
+        sql += " ORDER BY m.fecha_movimiento DESC, m.id_movimiento DESC"
+        cursor.execute(sql, tuple(params))
+        datos = cursor.fetchall()
+        conn.close()
+        return datos
 
-    def validar(self, desc, monto_txt, tipo, fecha, id_cuenta, id_categoria):
-        desc = desc.strip()
-        fecha = fecha.strip()
-        if not all([desc, tipo, fecha, id_cuenta, id_categoria]):
-            return None, "Todos los campos son obligatorios."
-        try:
-            monto = float(monto_txt.strip())
-            if monto <= 0:
-                return None, "El monto debe ser mayor que 0."
-        except ValueError:
-            return None, "El monto debe ser un número válido."
-        return (desc, monto, tipo, fecha, id_cuenta, id_categoria), ""
+    def insertar(self, desc, monto, tipo, fecha, id_cuenta, id_categoria):
+        conn = Conexion().conexion
+        cursor = conn.cursor()
+        sql = """
+            INSERT INTO movimientos (descripcion, monto, tipo, fecha_movimiento, id_cuenta, id_categoria)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """
+        cursor.execute(sql, (desc, monto, tipo, fecha, id_cuenta, id_categoria))
+        conn.commit()
+        conn.close()
 
-    def guardar(self, desc, monto_txt, tipo, fecha, id_cuenta, id_categoria):
-        datos, error = self.validar(desc, monto_txt, tipo, fecha, id_cuenta, id_categoria)
-        if error:
-            return False, error
-        try:
-            self.modelo.insertar(*datos)
-            return True, "Movimiento registrado."
-        except Exception as e:
-            return False, f"No se pudo guardar: {e}"
-
-    def actualizar(self, id_mov, desc, monto_txt, tipo, fecha, id_cuenta, id_categoria):
-        if not id_mov:
-            return False, "Selecciona un movimiento."
-        datos, error = self.validar(desc, monto_txt, tipo, fecha, id_cuenta, id_categoria)
-        if error:
-            return False, error
-        try:
-            self.modelo.actualizar(id_mov, *datos)
-            return True, "Movimiento actualizado."
-        except Exception as e:
-            return False, f"No se pudo actualizar: {e}"
+    def actualizar(self, id_mov, desc, monto, tipo, fecha, id_cuenta, id_categoria):
+        conn = Conexion().conexion
+        cursor = conn.cursor()
+        sql = """
+            UPDATE movimientos
+            SET descripcion=%s, monto=%s, tipo=%s, fecha_movimiento=%s, id_cuenta=%s, id_categoria=%s
+            WHERE id_movimiento=%s
+        """
+        cursor.execute(sql, (desc, monto, tipo, fecha, id_cuenta, id_categoria, id_mov))
+        conn.commit()
+        conn.close()
 
     def eliminar(self, id_mov):
-        if not id_mov:
-            return False, "Selecciona un movimiento para eliminar."
-        try:
-            self.modelo.eliminar(id_mov)
-            return True, "Movimiento eliminado y saldo ajustado."
-        except Exception as e:
-            return False, f"No se pudo eliminar: {e}"
+        conn = Conexion().conexion
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM movimientos WHERE id_movimiento = %s", (id_mov,))
+        conn.commit()
+        conn.close()
