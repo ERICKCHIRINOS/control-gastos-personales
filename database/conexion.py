@@ -14,4 +14,5 @@ class Conexion:
             database=db["database"],
             user=db["user"],
             password=db["password"],
+            use_pure=True,
         )
